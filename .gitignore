@@ -1,0 +1,4 @@
+vendor/countries-50m.json
+data/
+node_modules/
+*.tmp

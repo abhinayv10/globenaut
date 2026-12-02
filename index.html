@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>
+    // The desktop copy (opened from a file) forwards to the online app and carries its progress along.
+    (function () {
+      if (location.protocol !== "file:" || /[?&]local\b/.test(location.search) || navigator.onLine === false) return;
+      var url = "https://abhinayv10.github.io/atlas-daily/", hash = "";
+      try {
+        var raw = localStorage.getItem("atlasDaily.v1"), s = raw && JSON.parse(raw);
+        if (s && s.learned && Object.keys(s.learned).length) hash = "#merge=" + encodeURIComponent(raw);
+      } catch (e) {}
+      location.replace(url + hash);
+    })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Atlas Daily</title>
+  <meta name="description" content="Learn every country's capital, flag, currency and languages, 5 a day, on an interactive globe.">
+  <meta name="theme-color" content="#06101f">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Atlas Daily">
+  <link rel="preload" href="fonts/vt323-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/plex-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" role="link" tabindex="0"><span class="brand-mark" aria-hidden="true"></span><span class="brand-word">Atlas<span>Daily</span></span></div>
+    <nav class="nav" id="nav" aria-label="Sections">
+      <button data-nav="home"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v2H2zM2 5h2v9H2zM12 5h2v9h-2zM2 12h12v2H2zM5 1h2v3H5zM9 1h2v3H9zM5 7h2v2H5zM9 7h2v2H9z"/></svg><span>Today</span></button>
+      <button data-nav="flags"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1h2v14H3zM5 2h9v1h-1v2h-1v2h1v2h1v1H5z"/></svg><span>Flags</span></button>
+      <button data-nav="capitals"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M5 1h6v2h2v6h-2v2H9v2H7v-2H5V9H3V3h2zM7 4h2v3H7z"/><path d="M6 14h4v1H6z"/></svg><span>Capitals</span></button>
+      <button data-nav="explore"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6v2H5zM3 3h2v2H3zM11 3h2v2h-2zM1 5h2v6H1zM13 5h2v6h-2zM3 11h2v2H3zM11 11h2v2h-2zM5 13h6v2H5zM7 3h2v10H7zM3 7h10v2H3z"/></svg><span>Explore</span></button>
+      <button data-nav="stats"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 13h14v2H1zM2 8h3v5H2zM6.5 3h3v10h-3zM11 6h3v7h-3z"/></svg><span>Stats</span></button>
+      <button data-nav="settings"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M7 1h2v2h2V2h2v2h-1v2h2v2h1v2h-1v2h-2v2h-2v1H9v1H7v-1H5v-1H3v-2H2v-2H1V8h1V6h2V4H3V2h2v1h2zM7 6h2v1h1v2H9v1H7V9H6V7h1z"/></svg><span>Settings</span></button>
+    </nav>
+    <div class="streak" id="streak" title="Day streak"></div>
+  </header>
+  <main class="layout">
+    <section class="globe-wrap" id="globe-wrap">
+      <canvas id="globe" aria-label="Interactive globe. Drag to rotate, scroll to zoom."></canvas>
+      <div class="globe-tip" id="globe-tip" hidden></div>
+      <div class="globe-hint" id="globe-hint"></div>
+      <div class="globe-controls">
+        <button id="zoom-in" aria-label="Zoom in">+</button>
+        <button id="zoom-out" aria-label="Zoom out">−</button>
+        <button id="zoom-reset" aria-label="Reset view">⟲</button>
+      </div>
+    </section>
+    <section class="panel" id="panel" aria-live="polite"></section>
+  </main>
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="vendor/d3.min.js"></script>
+  <script src="vendor/topojson-client.min.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/data-core.js"></script>
+  <script src="js/data-europe.js"></script>
+  <script src="js/data-asia.js"></script>
+  <script src="js/data-africa.js"></script>
+  <script src="js/data-americas-oceania.js"></script>
+  <script src="js/data-capitals.js"></script>
+  <script src="js/sync.js"></script>
+  <script src="js/globe.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
