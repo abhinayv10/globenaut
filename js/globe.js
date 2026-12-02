@@ -207,6 +207,7 @@
           start = pos(e); r0 = this.rotation.slice(); moved = false;
         }
         this._dragging = true; this._anim = null; this.autoSpin = false;
+        if (this.onHover) this.onHover(null);
       });
       el.addEventListener("pointermove", (e) => {
         const pt = pos(e);
@@ -247,6 +248,7 @@
       el.addEventListener("wheel", (e) => {
         if (!this.interactive) return;
         e.preventDefault(); this._anim = null; this.autoSpin = false;
+        if (this.onHover) this.onHover(null);
         this.setZoom(this.zoom * Math.exp(-e.deltaY * 0.0015));
       }, { passive: false });
     }

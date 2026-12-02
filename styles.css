@@ -154,6 +154,7 @@ a { color: var(--accent); }
 .globe-controls { position: absolute; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 12px; }
 .globe-controls button { width: 36px; height: 36px; border: 0; background: var(--card); color: var(--muted); font-size: 18px; line-height: 1; box-shadow: var(--px); }
 .globe-controls button:hover { color: var(--accent); }
+[hidden] { display: none !important; }
 .globe-tip { position: absolute; pointer-events: none; background: var(--card); padding: 5px 10px; font-family: var(--display); font-size: 19px; display: flex; gap: 8px; align-items: center; transform: translate(14px, 14px); white-space: nowrap; box-shadow: var(--px); z-index: 4; }
 .globe-tip img { width: 22px; height: 16px; }
 .globe-hint { position: absolute; left: 20px; bottom: 20px; font-family: var(--display); font-size: 18px; letter-spacing: .04em; color: var(--muted); background: var(--panel); padding: 5px 11px; max-width: calc(100% - 100px); box-shadow: var(--px-sm); }
