@@ -1,6 +1,6 @@
 // Offline support. App code: network first (so updates arrive), cache as fallback.
 // Flags, fonts, icons and libraries: cache first (they never change).
-const CACHE = "atlas-daily-v2";
+const CACHE = "atlas-daily-v3";
 const CORE = [
   "./", "index.html", "styles.css", "manifest.webmanifest",
   "js/world.js", "js/data-core.js", "js/data-europe.js", "js/data-asia.js", "js/data-africa.js", "js/data-americas-oceania.js",
@@ -32,7 +32,7 @@ self.addEventListener("fetch", (e) => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {
-      const res = await Promise.race([fetch(req), new Promise((_, rej) => setTimeout(() => rej(new Error("slow")), 4000))]);
+      const res = await Promise.race([fetch(req, { cache: "no-cache" }), new Promise((_, rej) => setTimeout(() => rej(new Error("slow")), 4000))]);
       if (res && res.ok) cache.put(req, res.clone());
       return res;
     } catch (err) {

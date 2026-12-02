@@ -88,7 +88,13 @@
       const dt = Math.min(64, now - this._last); this._last = now;
       if (this._anim) this._anim(now);
       else if (this.autoSpin && !this._dragging) { this.rotation[0] += dt * 0.004; this.redraw(); }
-      if (this.dirty) { this._drawBase(); this.dirty = false; this._overlay(now); }
+      if (this.dirty) {
+        this._drawBase(); this.dirty = false; this._overlay(now);
+        if (this._hoverPt && !this._dragging && this.onHover) {
+          const h = this.interactive ? this.hitTest(this._hoverPt[0], this._hoverPt[1]) : null;
+          this.onHover(h && h.code ? h.code : null, this._hoverPt);
+        }
+      }
       else if (this.markers.some((m) => m.pulse)) this._overlay(now);
       requestAnimationFrame((t) => this._frame(t));
     }
@@ -224,7 +230,8 @@
           this.rotation = [r0[0] + dx * k, Math.max(-89, Math.min(89, r0[1] - dy * k)), 0];
           this.redraw();
           if (this.onHover) this.onHover(null);
-        } else if (this.onHover && this.interactive) {
+        } else if (this.onHover && this.interactive && e.pointerType !== "touch") {
+          this._hoverPt = pt;
           const h = this.hitTest(pt[0], pt[1]);
           this.onHover(h && h.code ? h.code : null, pt);
         }
@@ -244,7 +251,7 @@
       };
       el.addEventListener("pointerup", end);
       el.addEventListener("pointercancel", end);
-      el.addEventListener("pointerleave", () => { if (this.onHover && !this._dragging) this.onHover(null); });
+      el.addEventListener("pointerleave", () => { this._hoverPt = null; if (this.onHover && !this._dragging) this.onHover(null); });
       el.addEventListener("wheel", (e) => {
         if (!this.interactive) return;
         e.preventDefault(); this._anim = null; this.autoSpin = false;
