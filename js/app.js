@@ -79,7 +79,7 @@
     return codes;
   }
   function fresh() {
-    return { v: 1, epoch: 0, settings: { goal: 5, order: "regional", typing: true }, settingsT: 0, curriculum: buildCurriculum("regional"),
+    return { v: 1, epoch: 0, settings: { goal: 5, order: "regional", typing: true, capMap: true }, settingsT: 0, curriculum: buildCurriculum("regional"),
       learned: {}, days: {}, streak: { count: 0, last: null }, drill: {}, blitz: {} };
   }
   function load() {
@@ -444,7 +444,8 @@
   function chooseType(code, avoid) {
     const L = S.learned[code];
     const types = ["capital", "capitalOf", "currency", "language", "locate", "flag", "flagOf", "fact"];
-    if (canFind(code)) types.push("find", "capitalFind");
+    if (canFind(code)) types.push("find");
+    if (canFind(code) && S.settings.capMap) types.push("capitalFind");
     if (hasShape(code)) types.push("shape");
     if (canNeighbor(code)) types.push("neighbor");
     const score = (t) => {
@@ -815,6 +816,8 @@
           <select data-set="order"><option value="regional" ${S.settings.order === "regional" ? "selected" : ""}>Neighbours together</option><option value="mixed" ${S.settings.order === "mixed" ? "selected" : ""}>World mix</option></select></div>
         <div class="setting"><div><div>Typed answers</div><div class="d">Once you know a country well, some questions ask you to type the answer instead of picking one.</div></div>
           <label class="switch"><input type="checkbox" data-set="typing" ${S.settings.typing ? "checked" : ""}><span></span></label></div>
+        <div class="setting"><div><div>Pin capitals on the map</div><div class="d">Questions that ask you to click where a capital city is on the globe. Turn off to skip them everywhere.</div></div>
+          <label class="switch"><input type="checkbox" data-set="capMap" ${S.settings.capMap ? "checked" : ""}><span></span></label></div>
       </div>
       ${phoneCard()}
       ${backupCard()}
@@ -838,6 +841,7 @@
       const k = el.dataset.set;
       if (k === "goal") S.settings.goal = Number(el.value);
       if (k === "typing") S.settings.typing = el.checked;
+      if (k === "capMap") S.settings.capMap = el.checked;
       if (k === "order") { S.settings.order = el.value; S.curriculum = buildCurriculum(el.value); }
       S.settingsT = Date.now();
       save(); toast("Saved");
@@ -961,7 +965,7 @@
       const st = drillStat(code, kind);
       let type;
       if (kind === "flags") type = tricky ? pick(["flag", "flag", "flagOf"]) : pick(["flag", "flagOf"]);
-      else type = tricky ? "capital" : pick(canFind(code) && CAP[code] ? ["capital", "capital", "capitalOf", "capitalFind"] : ["capital", "capital", "capitalOf"]);
+      else type = tricky ? "capital" : pick(canFind(code) && CAP[code] && S.settings.capMap ? ["capital", "capital", "capitalOf", "capitalFind"] : ["capital", "capital", "capitalOf"]);
       const typed = !tricky && S.settings.typing && st.ok >= 2 && ["flag", "capital", "capitalOf"].includes(type) && Math.random() < 0.5;
       return { code, type, typed, hard: tricky ? true : undefined };
     });
@@ -990,12 +994,13 @@
       <div class="filter">${scopes.map(([s, l]) => `<button class="${D.scope === s ? "on" : ""}" data-act="scope" data-kind="${kind}" data-s="${s}">${esc(l)}</button>`).join("")}</div>
       <div class="card hero stack">
         <h2>${flags ? "Flag quiz" : "Capital quiz"}</h2>
-        <p class="muted" style="margin:0">${flags ? "Name the flag, or pick it out of four." : "Country to capital, capital to country, and finding the city on the globe."} Up to 15 questions, focused on the ones you miss most.</p>
+        <p class="muted" style="margin:0">${flags ? "Name the flag, or pick it out of four." : `Country to capital and capital to country${S.settings.capMap ? ", plus finding the city on the globe" : ""}.`} Up to 15 questions, focused on the ones you miss most.</p>
         <div class="row"><div class="bar" style="flex:1"><span style="width:${codes.length ? (done / codes.length) * 100 : 0}%;background:var(--good)"></span></div><span class="muted" style="font-size:13px">${done}/${codes.length} nailed</span></div>
         <div class="row">
           <button class="btn primary" data-act="drill" data-kind="${kind}">Start ${flags ? "flag" : "capital"} quiz</button>
           <button class="btn" data-act="drillTricky" data-kind="${kind}">${flags ? "Lookalike flags" : "Tricky capitals"}</button>
         </div>
+        ${flags ? "" : `<label class="inline-switch">Pin capitals on the map <span class="switch"><input type="checkbox" id="capmap-toggle" ${S.settings.capMap ? "checked" : ""}><span></span></span></label>`}
       </div>
       ${tricky}
       <div class="card stack">
@@ -1006,6 +1011,8 @@
       </div>
     </div>`;
     $("#hide-toggle").addEventListener("change", (e) => { D.hide = e.target.checked; render(); });
+    const cm = $("#capmap-toggle");
+    if (cm) cm.addEventListener("change", (e) => { S.settings.capMap = e.target.checked; S.settingsT = Date.now(); save(); render(); toast(e.target.checked ? "Map questions on" : "Map questions off"); });
     globeMastery(null);
     if (REGIONS.includes(D.scope)) { const v = BLITZ_VIEW[D.scope]; globe.flyTo(v.ll, v.z); } else globeOverview(true);
     setHint("Click any country to explore it");
