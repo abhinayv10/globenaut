@@ -1152,16 +1152,36 @@
   const HINT_COST = [0, 100, 150, 200, 250];
   const WRONG_COST = 100;
   const HINT_LABEL = ["Deep cut", "Niche", "Trivia", "Basics", "Giveaway"];
-  const MY_ORDER = (() => {
-    let a = 0x9e3779b9;
+  // Each 197-day round has its own fixed shuffle (round 0 is the original order). At the seam between
+  // rounds, nothing from the last 30 days of one round appears in the first 30 days of the next.
+  const MY_CODES = LIST.map((c) => c.code).filter((k) => HINTS[k]).sort();
+  const MY_GAP = 30;
+  const ROUNDS = {};
+  function roundOrder(r) {
+    if (ROUNDS[r]) return ROUNDS[r];
+    let a = (0x9e3779b9 + Math.imul(r, 0x85ebca6b)) | 0;
     const rnd = () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    const codes = LIST.map((c) => c.code).filter((k) => HINTS[k]).sort();
+    const codes = MY_CODES.slice();
     for (let i = codes.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [codes[i], codes[j]] = [codes[j], codes[i]]; }
-    return codes;
-  })();
+    if (r > 0) {
+      const tail = new Set(roundOrder(r - 1).slice(-MY_GAP));
+      let j = MY_GAP;
+      for (let i = 0; i < MY_GAP; i++) {
+        if (!tail.has(codes[i])) continue;
+        while (tail.has(codes[j])) j++;
+        [codes[i], codes[j]] = [codes[j], codes[i]]; j++;
+      }
+    }
+    return (ROUNDS[r] = codes);
+  }
+  const MY_ORDER = roundOrder(0);
   const dayNum = (d) => { const [y, m, dd] = d.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, dd) / 864e5); };
   const mysteryNo = (d = today()) => dayNum(d) - dayNum(MY_EPOCH) + 1;
-  const mysteryCode = (d = today()) => MY_ORDER[(((mysteryNo(d) - 1) % MY_ORDER.length) + MY_ORDER.length) % MY_ORDER.length];
+  const mysteryRound = (d = today()) => Math.max(0, Math.floor((mysteryNo(d) - 1) / MY_CODES.length));
+  const mysteryCode = (d = today()) => {
+    const i = mysteryNo(d) - 1, n = MY_CODES.length;
+    return i < 0 ? MY_ORDER[((i % n) + n) % n] : roundOrder(Math.floor(i / n))[i % n];
+  };
   const wrongOf = (g) => g.guesses.filter((k) => k !== g.code).length;
   const pointsNow = (g) => Math.max(50, 1000 - HINT_COST.slice(1, g.hints).reduce((a, b) => a + b, 0) - WRONG_COST * wrongOf(g));
   const scoreOf = (g) => (g.solved ? pointsNow(g) : 0);
@@ -1613,6 +1633,6 @@
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
   // test hook
-  window.__atlas = { startMystery, mysteryCode, mysteryNo, MY_ORDER, hintHTML, MY: () => MY, S: () => S, BY, NEI, AREA, CAP, globe, makeQuestion, checkTyped, route, startSession, startDrill, startBlitz, shapeSVG, chooseType, merge: window.AtlasSync.merge };
+  window.__atlas = { startMystery, mysteryCode, mysteryNo, mysteryRound, roundOrder, MY_ORDER, hintHTML, MY: () => MY, S: () => S, BY, NEI, AREA, CAP, globe, makeQuestion, checkTyped, route, startSession, startDrill, startBlitz, shapeSVG, chooseType, merge: window.AtlasSync.merge };
   route("home");
 })();
