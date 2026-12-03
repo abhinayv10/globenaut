@@ -10,3 +10,8 @@ window.C = function (code, id, name, region, sub, capital, langs, currency, curC
     curNote: extra.curNote || "", mapNames: extra.mapNames || []
   });
 };
+
+// Mystery Country hints. H(code, demonyms "a|b", [hint1, hint2, hint3]) — most obscure first.
+// Hints never name the country, its capital or its people; demonyms are used to check that and to blank them in auto hints.
+window.HINTS = {};
+window.H = function (code, demonyms, hints) { window.HINTS[code] = { demonyms: demonyms.split("|"), hints }; };

@@ -1,17 +1,16 @@
-# Atlas Daily
+# Globenaut
 
-A geography trainer: learn 5 countries a day on an interactive globe, then keep them fresh with spaced-repetition quizzes.
+A geography trainer on an interactive globe: learn 5 countries a day, keep them fresh with spaced-repetition quizzes, and play the daily Mystery Country game.
 
-**Play it:** https://abhinayv10.github.io/atlas-daily/. It works offline and can be installed on a phone ("Add to Home screen").
+**Play it:** https://abhinayv10.github.io/globenaut/. It works offline and can be installed on a phone ("Add to Home screen").
 
 - **Today**: review what's due, learn today's new countries, take a quick check, or play a timed Region blitz.
+- **Mystery**: one mystery country a day, the same for everyone. Five hints run from obscure to obvious; each extra hint and each wrong guess costs points. Share your result, or play practice rounds. Countries you miss go back into your reviews.
 - **Flags** / **Capitals**: drill just flags or just capitals, including lookalike flags and "famous city, not the capital" rounds.
 - **Explore**: browse all 197 countries, with memory hooks and pronunciation.
 - **Stats**: activity heatmap, upcoming reviews, accuracy by question type, trickiest countries.
-- **Settings**: daily goal, automatic backup (daily snapshots and GitHub Gist sync between devices), and backup files.
+- **Settings**: daily goal, question options, automatic backup (daily snapshots and GitHub Gist sync between devices), and backup files.
 
-Question types: capital ↔ country, capital on the map, currency, language, highlighted country, find on the globe, flag ↔ country, country outline, neighbours, and facts. Answer options get harder (lookalikes, decoy cities, neighbours) once a country is familiar.
-
-No build step. It's static HTML, CSS and JS. `js/data-*.js` hold the country data, `js/data-capitals.js` capital locations, memory hooks and lookalike lists, `js/globe.js` the canvas globe, `js/sync.js` backup and sync, `js/app.js` everything else. `sw.js` makes it work offline.
+No build step. It's static HTML, CSS and JS. `js/data-*.js` hold the country data, `js/hints-*.js` the Mystery Country hints (three hand-written ones per country; the region, language, currency, flag and capital hints are built from the data), `js/data-capitals.js` capital locations, memory hooks and lookalike lists, `js/globe.js` the canvas globe, `js/sync.js` backup and sync, `js/app.js` everything else. `sw.js` makes it work offline.
 
 Credits: map data from Natural Earth via world-atlas, flags from flag-icons (MIT), fonts VT323 and IBM Plex Mono (OFL).

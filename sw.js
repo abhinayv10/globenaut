@@ -1,10 +1,10 @@
 // Offline support. App code: network first (so updates arrive), cache as fallback.
 // Flags, fonts, icons and libraries: cache first (they never change).
-const CACHE = "atlas-daily-v3";
+const CACHE = "globenaut-v1";
 const CORE = [
   "./", "index.html", "styles.css", "manifest.webmanifest",
   "js/world.js", "js/data-core.js", "js/data-europe.js", "js/data-asia.js", "js/data-africa.js", "js/data-americas-oceania.js",
-  "js/data-capitals.js", "js/sync.js", "js/globe.js", "js/app.js",
+  "js/data-capitals.js", "js/hints-europe.js", "js/hints-asia.js", "js/hints-africa.js", "js/hints-americas-oceania.js", "js/sync.js", "js/globe.js", "js/app.js",
   "vendor/d3.min.js", "vendor/topojson-client.min.js",
   "fonts/vt323-latin.woff2", "fonts/vt323-ext.woff2", "fonts/plex-400.woff2", "fonts/plex-400-ext.woff2",
   "fonts/plex-500.woff2", "fonts/plex-500-ext.woff2", "fonts/plex-600.woff2", "fonts/plex-600-ext.woff2",

@@ -80,7 +80,7 @@
   }
   function fresh() {
     return { v: 1, epoch: 0, settings: { goal: 5, order: "regional", typing: true, capMap: true }, settingsT: 0, curriculum: buildCurriculum("regional"),
-      learned: {}, days: {}, streak: { count: 0, last: null }, drill: {}, blitz: {} };
+      learned: {}, days: {}, streak: { count: 0, last: null }, drill: {}, blitz: {}, mystery: {} };
   }
   function load() {
     try {
@@ -93,7 +93,7 @@
     const f = fresh();
     s.settings = Object.assign(f.settings, s.settings || {});
     s.learned = s.learned || {}; s.days = s.days || {}; s.streak = s.streak || f.streak;
-    s.drill = s.drill || {}; s.blitz = s.blitz || {}; s.epoch = s.epoch || 0; s.settingsT = s.settingsT || 0;
+    s.drill = s.drill || {}; s.blitz = s.blitz || {}; s.mystery = s.mystery || {}; s.epoch = s.epoch || 0; s.settingsT = s.settingsT || 0;
     for (const d of Object.values(s.days)) { d.learned = d.learned || []; d.answered = d.answered || 0; d.correct = d.correct || 0; }
     for (const k of Object.keys(s.learned)) if (!BY[k]) delete s.learned[k];
     const cur = (s.curriculum || []).filter((c) => BY[c]);
@@ -118,7 +118,7 @@
   const dueCodes = () => learnedCodes().filter((c) => S.learned[c].due <= today()).sort((a, b) => S.learned[a].due.localeCompare(S.learned[b].due));
   const remainingNew = () => Math.max(0, S.settings.goal - dayRec().learned.length);
   const nextNew = (n) => S.curriculum.filter((c) => !S.learned[c]).slice(0, n);
-  const isActive = (d) => { const r = S.days[d]; return !!r && (r.answered > 0 || r.learned.length > 0); };
+  const isActive = (d) => { const r = S.days[d]; return !!r && (r.answered > 0 || r.learned.length > 0 || r.mystery > 0); };
   function streakNow() {
     let d = today(), n = 0;
     if (!isActive(d)) d = addDays(d, -1);
@@ -248,6 +248,11 @@
   globe.onClick = (hit, pt) => {
     if (VIEW === "quiz" && SES && SES.q && SES.q.click && !SES.answered) return answerClick(hit, pt);
     if (!hit.code) return;
+    if (VIEW === "mystery" && MY && !MY.done) {
+      const inp = $("#my-input");
+      if (inp) { inp.value = BY[hit.code].name; inp.dispatchEvent(new Event("input")); inp.focus(); }
+      return;
+    }
     if (["home", "explore", "settings", "stats", "flags", "capitals"].includes(VIEW)) { EXP.selected = hit.code; route("explore"); }
   };
   $("#zoom-in").onclick = () => globe.setZoom(globe.zoom * 1.5);
@@ -645,7 +650,7 @@
   }
   function render() {
     ({ home: renderHome, lesson: renderLesson, quiz: renderQuiz, summary: renderSummary, explore: renderExplore, settings: renderSettings,
-      flags: () => renderDrill("flags"), capitals: () => renderDrill("capitals"), stats: renderStats, blitz: renderBlitz })[VIEW]();
+      flags: () => renderDrill("flags"), capitals: () => renderDrill("capitals"), stats: renderStats, blitz: renderBlitz, mystery: renderMystery })[VIEW]();
     const s = streakNow();
     $("#streak").innerHTML = `🔥 <b>${s}</b> <span class="lbl">day streak</span>`;
   }
@@ -700,6 +705,7 @@
       <div><div class="eyebrow">${esc(dateTxt)}</div><h1>${greeting()}</h1>
         <p class="muted" style="margin:6px 0 0">${learned.length ? `You know ${learned.length} of ${LIST.length} countries.` : `Let's start your tour of all ${LIST.length} countries, ${S.settings.goal} a day.`}</p></div>
       ${reviewCard}${lessonCard}
+      ${mysteryCard()}
       <div class="stat-grid">
         <div class="stat"><div class="n">${learned.length}</div><div class="l">learned</div></div>
         <div class="stat"><div class="n">${mastered}</div><div class="l">mastered</div></div>
@@ -714,6 +720,18 @@
     </div>`;
     globeMastery(null); globeOverview(true);
     setHint(learned.length ? "Coloured countries are ones you've learned · click any country" : "Drag to spin · scroll to zoom · click any country");
+  }
+
+  function mysteryCard() {
+    const g = (S.mystery || {})[today()], started = g && !g.done && (g.guesses.length || g.hints > 1);
+    const txt = g && g.done
+      ? (g.solved ? `Solved with ${g.hints}/5 hints and ${g.guesses.length} ${g.guesses.length === 1 ? "guess" : "guesses"}: <b>${g.score}</b> points.` : `Not solved today: it was ${esc(BY[g.code].name)}.`) + ` A new one arrives in ${untilTomorrow()}.`
+      : started ? "You've started today's mystery. Finish it before midnight!"
+      : "Five hints, from obscure to obvious. The fewer hints and guesses you need, the more points you score.";
+    return `<div class="card mystery-card stack"><div class="row"><div class="eyebrow">Daily game · #${mysteryNo()}</div><span class="spacer"></span><span class="mystery-q" aria-hidden="true">?</span></div>
+      <h2>Mystery country</h2><p class="muted" style="margin:0">${txt}</p>
+      <div class="row"><button class="btn ${g && g.done ? "" : "primary"}" data-act="mystery">${g && g.done ? "See result" : started ? "Continue" : "Play today's mystery"}</button>
+      ${g && g.done ? `<button class="btn ghost" data-act="myPractice">Practice round</button>` : ""}</div></div>`;
   }
 
   function startLesson() {
@@ -852,14 +870,14 @@
         const s = JSON.parse(t);
         if (!s || s.v !== 1 || !s.learned) throw new Error("bad");
         S = repair(s); S.epoch = Date.now(); save(); toast("Progress imported"); route("home");
-      }).catch(() => toast("That file doesn't look like an Atlas Daily backup"));
+      }).catch(() => toast("That file doesn't look like a Globenaut backup"));
     });
     globeMastery(null); globeOverview(true); setHint("");
     fillSnapshots();
   }
 
   // ---------------------------------------------------------------- phone + backup (settings)
-  const APP_URL = "https://abhinayv10.github.io/atlas-daily/";
+  const APP_URL = "https://abhinayv10.github.io/globenaut/";
   let installPrompt = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; if (VIEW === "settings") render(); });
   const standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -899,7 +917,7 @@
       ${st.state === "error" ? `<p class="bad-text" style="margin:0">${esc(st.error)}</p>` : ""}
       <p style="margin:0">Save progress to your GitHub account automatically, and share it between your phone and computer. It takes a minute to set up on each device:</p>
       <ol class="steps-list">
-        <li><a href="https://github.com/settings/tokens/new?scopes=gist&description=Atlas%20Daily%20sync" target="_blank" rel="noopener">Create a GitHub token</a> with only the <b>gist</b> box ticked. Set the expiry to <b>No expiration</b>, then click <i>Generate token</i>.</li>
+        <li><a href="https://github.com/settings/tokens/new?scopes=gist&description=Globenaut%20sync" target="_blank" rel="noopener">Create a GitHub token</a> with only the <b>gist</b> box ticked. Set the expiry to <b>No expiration</b>, then click <i>Generate token</i>.</li>
         <li>Paste it here. The same token works on all your devices.</li>
       </ol>
       <div class="row"><input class="search" id="gh-token" type="password" autocomplete="off" placeholder="Paste token (starts with ghp_)" style="flex:1;min-width:200px"><button class="btn primary" data-act="syncOn">Connect</button></div>`;
@@ -1125,6 +1143,284 @@
     setHint("Green: named · red: missed");
   }
 
+  // ---------------------------------------------------------------- mystery country (daily game)
+  // One country a day, the same for everyone. Five hints, from obscure to obvious; each extra hint and
+  // each wrong guess costs points. Missed countries go back into the review queue.
+  const HINTS = window.HINTS || {};
+  const MY_EPOCH = "2026-12-01";
+  const MY_GUESSES = 6;
+  const HINT_COST = [0, 100, 150, 200, 250];
+  const WRONG_COST = 100;
+  const HINT_LABEL = ["Deep cut", "Niche", "Trivia", "Basics", "Giveaway"];
+  const MY_ORDER = (() => {
+    let a = 0x9e3779b9;
+    const rnd = () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const codes = LIST.map((c) => c.code).filter((k) => HINTS[k]).sort();
+    for (let i = codes.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [codes[i], codes[j]] = [codes[j], codes[i]]; }
+    return codes;
+  })();
+  const dayNum = (d) => { const [y, m, dd] = d.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, dd) / 864e5); };
+  const mysteryNo = (d = today()) => dayNum(d) - dayNum(MY_EPOCH) + 1;
+  const mysteryCode = (d = today()) => MY_ORDER[(((mysteryNo(d) - 1) % MY_ORDER.length) + MY_ORDER.length) % MY_ORDER.length];
+  const wrongOf = (g) => g.guesses.filter((k) => k !== g.code).length;
+  const pointsNow = (g) => Math.max(50, 1000 - HINT_COST.slice(1, g.hints).reduce((a, b) => a + b, 0) - WRONG_COST * wrongOf(g));
+  const scoreOf = (g) => (g.solved ? pointsNow(g) : 0);
+  const nextHintCost = (g) => HINT_COST[g.hints] || 0;
+
+  // Hide words that give the answer away (e.g. "Brazilian real", "New Zealand dollar", "Kinyarwanda").
+  const plain = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  function maskGive(code, text) {
+    const c = BY[code], h = HINTS[code] || { demonyms: [] };
+    const names = [c.name, ...c.alt, ...h.demonyms].filter((x) => x && x.length > 2).sort((a, b) => b.length - a.length);
+    const isL = (ch) => !!ch && /\p{L}/u.test(ch);
+    let out = text;
+    for (const nm of names) {
+      const q = plain(nm);
+      for (let i = plain(out).indexOf(q); i >= 0; i = plain(out).indexOf(q, i + 1)) {
+        if (isL(out[i - 1]) || isL(out[i + q.length])) continue;
+        out = out.slice(0, i) + "▇".repeat(Math.min(q.length, 10)) + out.slice(i + q.length);
+      }
+    }
+    const full = plain(c.name).replace(/[^a-z]/g, ""), stem = full.slice(0, 5);
+    return out.replace(/[\p{L}'’-]+/gu, (w) => {
+      const n = plain(w).replace(/[^a-z]/g, "");
+      const hit = n.length > 2 && ((stem.length === 5 && n.startsWith(stem)) || (full.length >= 5 && n.includes(full)));
+      return hit ? "▇".repeat(Math.min(w.length, 10)) : w;
+    });
+  }
+  function hintHTML(code, i) {
+    const c = BY[code];
+    if (i < 3) return esc(HINTS[code].hints[i]);
+    if (i === 3) {
+      const reg = c.region === "Americas" ? "the Americas" : c.region;
+      const sub = (["Caribbean", "Balkans", "Caucasus", "Middle East"].includes(c.sub) ? "the " : "") + c.sub;
+      const where = !c.sub || c.sub === c.region || c.sub.includes("&") || maskGive(code, c.sub) !== c.sub ? reg : `${sub}, ${reg}`;
+      const langs = c.langs.map((l) => maskGive(code, l));
+      const cur = maskGive(code, c.currency);
+      return `It's in <b>${esc(where)}</b>. People speak <b>${esc(langs.join(", "))}</b> and pay in <b>${esc(cur)}</b>.`;
+    }
+    return `<span class="hint-flag"><img src="${flagSrc(code)}" alt="Flag"></span>Its flag is shown here, and its capital starts with <b>${esc(c.capital.charAt(0))}</b>.`;
+  }
+
+  let MY = null;   // the game on screen: { mode, date, code, hints, guesses, done, solved }
+  function mysteryToday() {
+    const d = today();
+    S.mystery = S.mystery || {};
+    let g = S.mystery[d];
+    if (!g || g.code !== mysteryCode(d)) g = S.mystery[d] = { code: mysteryCode(d), hints: 1, guesses: [], done: false, solved: false };
+    return Object.assign({}, g, { mode: "daily", date: d });
+  }
+  function startMystery(practice) {
+    if (practice) {
+      const avoid = new Set([mysteryCode(), ...(MY && MY.code ? [MY.code] : [])]);
+      const code = pick(MY_ORDER.filter((k) => !avoid.has(k)));
+      MY = { mode: "practice", code, hints: 1, guesses: [], done: false, solved: false };
+    } else MY = mysteryToday();
+    route("mystery");
+  }
+  function persistMystery() {
+    if (MY.mode !== "daily") return;
+    const { mode, date, fresh, ...rec } = MY;
+    (S.mystery = S.mystery || {})[MY.date] = rec;
+    save();
+  }
+  function mysteryHint() {
+    if (!MY || MY.done || MY.hints >= 5) return;
+    MY.hints++;
+    persistMystery(); render();
+    const list = $("#my-hints"); if (list) list.lastElementChild.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+  function mysteryGuess(code) {
+    if (!MY || MY.done || !code) return;
+    const msg = $("#my-msg");
+    if (MY.guesses.includes(code)) { if (msg) { msg.textContent = `You already guessed ${BY[code].name}.`; msg.className = "blitz-msg bad-text"; } return; }
+    MY.guesses.push(code);
+    if (code === MY.code) { MY.done = true; MY.solved = true; }
+    else if (MY.guesses.length >= MY_GUESSES) { MY.done = true; MY.solved = false; }
+    if (MY.done) finishMystery();
+    else persistMystery();
+    render();
+    if (!MY.done) {
+      const m = $("#my-msg"); if (m) { m.textContent = `Not ${BY[code].name}. −${WRONG_COST} points.`; m.className = "blitz-msg bad-text"; }
+      const inp = $("#my-input"); if (inp) { inp.classList.remove("nope"); void inp.offsetWidth; inp.classList.add("nope"); }
+    }
+  }
+  function finishMystery() {
+    MY.score = scoreOf(MY); MY.fresh = true;
+    const L = S.learned[MY.code];
+    if (L && (!MY.solved || MY.hints >= 4)) {
+      // Struggled with a country you know: bring it back for review today.
+      if (!MY.solved) L.box = Math.max(0, L.box - 1);
+      L.due = today(); L.t = Date.now();
+    }
+    const d = dayRec(); d.mystery = (d.mystery || 0) + 1;
+    markActive();
+    if (MY.mode === "daily") persistMystery(); else save();
+    if (MY.solved) setTimeout(confetti, 150);
+  }
+  function mysteryStats() {
+    const all = Object.entries(S.mystery || {}).filter(([, g]) => g.done).sort(([a], [b]) => a.localeCompare(b));
+    const solved = all.filter(([, g]) => g.solved);
+    let streak = 0, d = today();
+    if (!(S.mystery || {})[d] || !S.mystery[d].done) d = addDays(d, -1);
+    while (S.mystery && S.mystery[d] && S.mystery[d].solved) { streak++; d = addDays(d, -1); }
+    const dist = [0, 0, 0, 0, 0]; solved.forEach(([, g]) => dist[Math.min(5, g.hints) - 1]++);
+    return { played: all.length, solved: solved.length, streak, dist, best: Math.max(0, ...solved.map(([, g]) => g.score || 0)),
+      avg: solved.length ? Math.round(solved.reduce((a, [, g]) => a + (g.score || 0), 0) / solved.length) : 0 };
+  }
+  function shareText(g) {
+    const hints = "🟨".repeat(g.hints) + "⬛".repeat(5 - g.hints);
+    const guesses = g.guesses.map((k) => (k === g.code ? "🟩" : "🟥")).join("");
+    return `Globenaut Mystery #${mysteryNo(g.date)}\n${hints} ${g.hints}/5 hints\n${guesses} ${g.solved ? g.guesses.length + (g.guesses.length === 1 ? " guess" : " guesses") : "not solved"}\n⭐ ${g.score} points\n${APP_URL}`;
+  }
+  function untilTomorrow() {
+    const now = new Date(), t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const m = Math.max(1, Math.round((t - now) / 60000));
+    return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+  }
+  function mysteryPaint() {
+    hoverOn = true;
+    const wrong = new Set(MY.guesses.filter((k) => k !== MY.code));
+    const showAns = MY.done;
+    globe.styleFor = (k) => (showAns && k === MY.code ? { fill: MY.solved ? V.found : V.hl, stroke: V.hlStroke } : wrong.has(k) ? { fill: V.bad } : null);
+    globe.markers = [...wrong].filter(isSmall).map((k) => ({ ll: BY[k].ll, code: k, r: 3.5, color: V.bad, square: true }));
+    if (showAns && isSmall(MY.code)) globe.markers.push({ ll: BY[MY.code].ll, code: MY.code, r: 5, color: MY.solved ? V.found : V.hl, pulse: true, square: true });
+    globe.labels = showAns ? [{ ll: BY[MY.code].ll, text: BY[MY.code].name, strong: true, dy: isSmall(MY.code) ? -18 : 0 }] : [];
+    globe.redraw();
+  }
+  function renderMystery() {
+    if (!MY) MY = mysteryToday();
+    const g = MY, c = BY[g.code], daily = g.mode === "daily";
+    const head = daily ? `Mystery #${mysteryNo(g.date)}` : "Practice mystery";
+    const pips = Array.from({ length: MY_GUESSES }, (_, i) => {
+      const k = g.guesses[i];
+      return `<i class="pip ${k ? (k === g.code ? "ok" : "bad") : ""}"></i>`;
+    }).join("");
+    const hints = Array.from({ length: g.done ? 5 : g.hints }, (_, i) => {
+      const locked = g.done && i >= g.hints;
+      return `<li class="hint-card ${locked ? "after" : ""} ${!g.done && i === g.hints - 1 ? "new" : ""}" style="--i:${i}">
+        <div class="hint-k"><span class="hint-n">${i + 1}</span>${HINT_LABEL[i]}${locked ? `<span class="muted"> · not needed</span>` : ""}</div>
+        <div class="hint-t">${hintHTML(g.code, i)}</div></li>`;
+    }).join("");
+    const guessed = g.guesses.length ? `<div class="chips my-guesses">${g.guesses.map((k) => `<span class="chip ${k === g.code ? "good" : "bad"}"><img src="${flagSrc(k)}" alt="">${esc(BY[k].name)}</span>`).join("")}</div>` : "";
+    let body;
+    if (!g.done) {
+      body = `
+        <div class="my-play">
+          <div class="my-suggest-wrap">
+            <input class="answer-input" id="my-input" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Type a country…" aria-label="Your guess">
+            <div class="my-suggest" id="my-suggest" role="listbox" hidden></div>
+          </div>
+          <button class="btn primary" data-act="myGuess">Guess</button>
+        </div>
+        <div class="blitz-msg" id="my-msg">${MY_GUESSES - g.guesses.length} ${MY_GUESSES - g.guesses.length === 1 ? "guess" : "guesses"} left.</div>
+        ${g.hints < 5 ? `<button class="btn ghost hint-btn" data-act="myHint">Reveal hint ${g.hints + 1}: ${HINT_LABEL[g.hints]} <span class="cost">−${nextHintCost(g)}</span></button>` : `<p class="muted" style="margin:0">That's every hint. Make it count!</p>`}`;
+    } else {
+      const st = mysteryStats(), L = S.learned[g.code];
+      body = `
+        <div class="card result-card ${g.solved ? "win" : "lose"} stack">
+          <div class="eyebrow">${g.solved ? (g.guesses.length === 1 && g.hints === 1 ? "Perfect game!" : "Solved") : "Out of guesses"}</div>
+          <div class="result-ans"><img src="${flagSrc(g.code)}" alt=""><div><h2>${esc(c.name)}</h2><div class="muted">Capital: ${esc(c.capital)} · ${esc(c.sub || c.region)}</div></div></div>
+          <div class="result-score"><span class="score-big" id="my-score" data-to="${g.score}">${g.fresh ? 0 : g.score}</span><span class="muted">points · ${g.hints}/5 hints · ${g.guesses.length} ${g.guesses.length === 1 ? "guess" : "guesses"}</span></div>
+          ${L ? (!g.solved || g.hints >= 4 ? `<p class="muted" style="margin:0">It's back in today's reviews so it sticks.</p>` : "") : `<p class="muted" style="margin:0">You haven't learned ${esc(c.inName)} yet.</p>`}
+          <div class="row">
+            ${daily ? `<button class="btn primary" data-act="myShare">Share result</button>` : `<button class="btn primary" data-act="myPractice">Another one</button>`}
+            <button class="btn" data-act="open" data-code="${g.code}">About ${esc(c.name)}</button>
+            ${L ? "" : `<button class="btn" data-act="learnNow" data-code="${g.code}">Add to my countries</button>`}
+          </div>
+        </div>
+        ${daily ? `<div class="card stack">
+          <div class="row"><h3>Your record</h3><span class="spacer"></span><span class="muted" style="font-size:13px">Next mystery in ${untilTomorrow()}</span></div>
+          <div class="stat-grid">
+            <div class="stat"><div class="n">${st.played}</div><div class="l">played</div></div>
+            <div class="stat"><div class="n">${st.played ? Math.round((st.solved / st.played) * 100) : 0}%</div><div class="l">solved</div></div>
+            <div class="stat"><div class="n">${st.streak}</div><div class="l">win streak</div></div>
+          </div>
+          <div class="dist">${st.dist.map((n, i) => `<div class="dist-row ${g.solved && g.hints === i + 1 ? "me" : ""}"><span>${i + 1} ${i ? "hints" : "hint"}</span><div class="bar"><span style="width:${n ? Math.max(4, (n / Math.max(...st.dist, 1)) * 100) : 0}%"></span></div><b>${n}</b></div>`).join("")}</div>
+          <div class="row"><button class="btn" data-act="myPractice">Play a practice round</button></div>
+        </div>` : ""}`;
+    }
+    panel.innerHTML = `<div class="stack fade-in mystery">
+      <div class="q-top"><span>${head}${daily ? ` · ${esc(new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" }))}` : ""}</span>${g.done ? "" : `<span class="pips" title="Guesses">${pips}</span>`}</div>
+      ${g.done ? "" : `<div class="my-head"><div><h1>Mystery country</h1><p class="muted" style="margin:4px 0 0">Guess it in as few hints and guesses as you can.</p></div>
+        <div class="my-points"><b id="my-points">${pointsNow(g)}</b><span>points</span></div></div>`}
+      ${g.done ? `${body}<h3>How it went</h3>${guessed}<ol class="hints" id="my-hints">${hints}</ol>` : `<ol class="hints" id="my-hints">${hints}</ol>${guessed}${body}`}
+    </div>`;
+    mysteryPaint();
+    if (g.done) {
+      globe.autoSpin = false; globe.flyTo([c.ll[0], c.ll[1]], zoomFor(g.code));
+      setHint(g.solved ? "Found it!" : `It was ${esc(c.name)}`);
+      const sc = $("#my-score");
+      if (g.fresh && sc) { delete g.fresh; countUp(sc, g.score); }
+    } else {
+      globeOverview(!g.guesses.length);
+      setHint("Click a country to pick it as your guess");
+      bindGuessInput();
+    }
+  }
+  function countUp(el, to) {
+    const t0 = performance.now(), dur = 900;
+    const step = (t) => { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+  function guessMatches(q) {
+    const n = norm(q); if (!n) return [];
+    const scored = [];
+    for (const c of LIST) {
+      const names = [c.name, ...c.alt].map(norm);
+      let s = -1;
+      if (names.includes(n)) s = 0;
+      else if (names.some((x) => x.startsWith(n))) s = 1;
+      else if (names.some((x) => x.split(" ").some((w) => w.startsWith(n)))) s = 2;
+      if (s >= 0) scored.push([s, c]);
+    }
+    return scored.sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name)).slice(0, 6).map((x) => x[1].code);
+  }
+  function bindGuessInput() {
+    const inp = $("#my-input"), box = $("#my-suggest");
+    if (!inp) return;
+    let opts = [], sel = 0;
+    const draw = () => {
+      box.hidden = !opts.length;
+      box.innerHTML = opts.map((k, i) => `<button type="button" role="option" class="${i === sel ? "on" : ""} ${MY.guesses.includes(k) ? "used" : ""}" data-code="${k}"><img src="${flagSrc(k)}" alt="">${esc(BY[k].name)}</button>`).join("");
+    };
+    inp.addEventListener("input", () => { opts = guessMatches(inp.value); sel = 0; draw(); });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" && opts.length) { e.preventDefault(); sel = (sel + 1) % opts.length; draw(); }
+      else if (e.key === "ArrowUp" && opts.length) { e.preventDefault(); sel = (sel - 1 + opts.length) % opts.length; draw(); }
+      else if (e.key === "Escape") { opts = []; draw(); }
+      else if (e.key === "Enter") { e.preventDefault(); submitGuess(opts[sel]); }
+    });
+    box.addEventListener("mousedown", (e) => { const b = e.target.closest("button"); if (b) { e.preventDefault(); submitGuess(b.dataset.code); } });
+    if (matchMedia("(hover: hover)").matches) setTimeout(() => inp.focus(), 30);
+  }
+  function submitGuess(code) {
+    const inp = $("#my-input");
+    if (!code && inp) {
+      const v = inp.value;
+      const exact = LIST.find((c) => [c.name, ...c.alt].map(norm).includes(norm(v)));
+      code = exact ? exact.code : (LIST.find((c) => checkTyped(v, [c.name, ...c.alt]).ok) || {}).code;
+      if (!code) { const m = $("#my-msg"); if (m && v.trim()) { m.textContent = "That's not a country I know. Check the spelling?"; m.className = "blitz-msg bad-text"; } return; }
+    }
+    mysteryGuess(code);
+  }
+
+  // Pixel confetti for wins.
+  function confetti() {
+    const cv = document.createElement("canvas"); cv.className = "confetti"; document.body.appendChild(cv);
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr; const x = cv.getContext("2d"); x.scale(dpr, dpr);
+    const cols = [cssVar("--accent"), cssVar("--gold"), cssVar("--pink"), cssVar("--good"), "#9d7bff"];
+    const P = Array.from({ length: 140 }, () => ({ x: W / 2 + (Math.random() - 0.5) * 120, y: H * 0.35, vx: (Math.random() - 0.5) * 14, vy: -Math.random() * 13 - 4, s: 4 + Math.floor(Math.random() * 3) * 2, c: pick(cols), r: Math.random() < 0.5 }));
+    const t0 = performance.now();
+    const step = (t) => {
+      x.clearRect(0, 0, W, H);
+      P.forEach((p) => { p.vy += 0.42; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; x.fillStyle = p.c; x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.r ? p.s : p.s / 2); });
+      if (t - t0 < 2600) requestAnimationFrame(step); else cv.remove();
+    };
+    requestAnimationFrame(step);
+  }
+
   // ---------------------------------------------------------------- stats
   function renderStats() {
     const learned = learnedCodes();
@@ -1238,6 +1534,15 @@
     speak: (el) => speak(el.dataset.code),
     blitz: (el) => startBlitz(el.dataset.r),
     blitzStop: () => endBlitz(),
+    mystery: () => startMystery(false),
+    myPractice: () => startMystery(true),
+    myHint: mysteryHint,
+    myGuess: () => submitGuess(null),
+    myShare: () => {
+      const t = shareText(MY);
+      if (navigator.share && matchMedia("(pointer: coarse)").matches) navigator.share({ text: t }).catch(() => {});
+      else (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast("Result copied. Paste it anywhere!"), () => toast("Couldn't copy"));
+    },
     copyLink: () => { (navigator.clipboard ? navigator.clipboard.writeText(APP_URL) : Promise.reject()).then(() => toast("Link copied"), () => toast(APP_URL)); },
     install: () => { if (installPrompt) { installPrompt.prompt(); installPrompt.userChoice.finally(() => { installPrompt = null; render(); }); } },
     syncOn: (el) => {
@@ -1264,7 +1569,7 @@
     },
     export: () => {
       const blob = new Blob([JSON.stringify(S, null, 1)], { type: "application/json" });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `atlas-daily-backup-${today()}.json`; a.click();
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `globenaut-backup-${today()}.json`; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
     import: () => $("#importFile").click(),
@@ -1299,12 +1604,12 @@
   // ---------------------------------------------------------------- boot
   window.AtlasSync.init({
     getState: () => S,
-    setState: (s) => { S = repair(s); persist(); if (["home", "explore", "settings", "stats", "flags", "capitals"].includes(VIEW)) render(); },
+    setState: (s) => { S = repair(s); persist(); if (MY && MY.mode === "daily" && S.mystery[MY.date]) MY = mysteryToday(); if (["home", "explore", "settings", "stats", "flags", "capitals", "mystery"].includes(VIEW)) render(); },
     onStatus: updateSyncStatus,
   });
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
   // test hook
-  window.__atlas = { S: () => S, BY, NEI, AREA, CAP, globe, makeQuestion, checkTyped, route, startSession, startDrill, startBlitz, shapeSVG, chooseType, merge: window.AtlasSync.merge };
+  window.__atlas = { startMystery, mysteryCode, mysteryNo, MY_ORDER, hintHTML, MY: () => MY, S: () => S, BY, NEI, AREA, CAP, globe, makeQuestion, checkTyped, route, startSession, startDrill, startBlitz, shapeSVG, chooseType, merge: window.AtlasSync.merge };
   route("home");
 })();

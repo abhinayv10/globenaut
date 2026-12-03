@@ -1,7 +1,7 @@
 {
-  "name": "Atlas Daily",
-  "short_name": "Atlas Daily",
-  "description": "Learn every country's capital, flag, currency and languages, 5 a day, on an interactive globe.",
+  "name": "Globenaut",
+  "short_name": "Globenaut",
+  "description": "Learn every country on an interactive globe, 5 a day, and play the daily Mystery Country game.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

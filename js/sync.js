@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const FILE = "atlas-daily.json";
-  const DESC = "Atlas Daily progress backup (auto-synced by the app)";
+  const DESC = "Globenaut progress backup (auto-synced by the app)";
   const CFG_KEY = "atlasDaily.sync";
   const API = "https://api.github.com";
 
@@ -38,6 +38,7 @@
       const seen = new Set(o.learned || []);
       o.learned = [...(o.learned || []), ...(rec.learned || []).filter((x) => !seen.has(x))];
       if ((rec.answered || 0) > (o.answered || 0)) { o.answered = rec.answered; o.correct = rec.correct || 0; }
+      if ((rec.mystery || 0) > (o.mystery || 0)) o.mystery = rec.mystery;
     }
     out.drill = out.drill || {};
     for (const [k, types] of Object.entries(r.drill || {})) {
@@ -46,6 +47,10 @@
     }
     out.blitz = out.blitz || {};
     for (const [k, b] of Object.entries(r.blitz || {})) if (!out.blitz[k] || (b.best || 0) > (out.blitz[k].best || 0)) out.blitz[k] = clone(b);
+    // daily mystery: a finished game beats an unfinished one, otherwise the one further along wins
+    out.mystery = out.mystery || {};
+    const prog = (g) => (g.done ? 100 : 0) + (g.hints || 0) + (g.guesses || []).length;
+    for (const [d, g] of Object.entries(r.mystery || {})) if (!out.mystery[d] || prog(g) > prog(out.mystery[d])) out.mystery[d] = clone(g);
     return out;
   }
 
