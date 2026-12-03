@@ -415,6 +415,12 @@ select { font: inherit; padding: 7px 10px; border: 0; background: var(--card-2);
 .snap-list { display: grid; gap: 2px; font-size: 13px; }
 .snap { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--hairline); }
 .snap .linkish { font-size: 16px; }
+details.advanced summary { cursor: pointer; font-family: var(--display); font-size: 18px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+details.advanced summary:hover { color: var(--text); }
+.safety-card { box-shadow: 0 0 0 2px var(--px-gap), 0 0 0 4px var(--gold), 0 4px 0 4px var(--px-drop); }
+.safety-card .eyebrow { color: var(--gold); }
+.toast .linkish { color: var(--accent); margin-left: 12px; font-size: 21px; }
+.about p { font-size: 13.5px; }
 
 .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--card); color: var(--text); padding: 9px 18px; font-family: var(--display); font-size: 21px; letter-spacing: .06em; box-shadow: 0 0 0 2px var(--px-gap), 0 0 0 4px var(--accent), 0 4px 0 4px var(--px-drop), 0 0 24px var(--glow); z-index: 70; max-width: calc(100vw - 32px); text-align: center; }
 

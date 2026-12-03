@@ -83,10 +83,15 @@
       learned: {}, days: {}, streak: { count: 0, last: null }, drill: {}, blitz: {}, mystery: {} };
   }
   function load() {
+    let raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) { /* storage blocked */ }
+    if (!raw) return fresh();
     try {
-      const s = JSON.parse(localStorage.getItem(KEY));
+      const s = JSON.parse(raw);
       if (s && s.v === 1) return repair(s);
     } catch (e) { /* fall through */ }
+    // Unreadable save: keep a copy so it can be recovered, rather than overwriting it.
+    try { localStorage.setItem(KEY + ".unreadable-" + today(), raw); } catch (e) { /* full */ }
     return fresh();
   }
   function repair(s) {
@@ -102,13 +107,29 @@
     return s;
   }
   let S = load();
-  // Progress carried over from the desktop copy (file://) arrives in the URL hash.
+  // Progress carried over from the desktop copy (file://) arrives in the URL hash. Anyone can make such a
+  // link, so it may only ADD progress (never replace it, never touch settings) and only after the player agrees.
+  let HANDOFF = null;
   if (location.hash.startsWith("#merge=")) {
-    try {
-      const incoming = JSON.parse(decodeURIComponent(location.hash.slice(7)));
-      if (incoming && incoming.v === 1) { S = repair(window.AtlasSync.merge(S, repair(incoming))); persist(); setTimeout(() => toast("Your progress from the desktop copy was moved over"), 600); }
-    } catch (e) { /* ignore a malformed hand-off */ }
+    const rawHash = location.hash.slice(7);
     history.replaceState(null, "", location.pathname + location.search);
+    try {
+      const incoming = rawHash.length < 3e6 && JSON.parse(decodeURIComponent(rawHash));
+      if (incoming && incoming.v === 1 && incoming.learned && typeof incoming.learned === "object" && !Array.isArray(incoming.learned)) {
+        const inc = repair(incoming);
+        inc.epoch = S.epoch || 0; inc.settingsT = 0;
+        const added = Object.keys(inc.learned).filter((k) => !S.learned[k]).length;
+        if (added || Object.keys(inc.days).some((d) => !S.days[d])) HANDOFF = { inc, n: Object.keys(inc.learned).length, added };
+      }
+    } catch (e) { /* ignore a malformed hand-off */ }
+  }
+  function offerHandoff() {
+    if (!HANDOFF) return;
+    const { inc, n, added } = HANDOFF; HANDOFF = null;
+    setTimeout(() => {
+      if (!confirm(`Bring over progress from your desktop copy of Globenaut?\n\nIt has ${n} learned ${n === 1 ? "country" : "countries"} (${added} new here). This only adds to your progress; nothing here is deleted.`)) return;
+      S = repair(window.AtlasSync.merge(S, inc)); save(); render(); toast("Progress from the desktop copy added");
+    }, 400);
   }
   function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e) { toast("Couldn't save progress in this browser"); return false; } }
   function save() { if (persist()) window.AtlasSync.changed(S); }
@@ -132,7 +153,14 @@
     return best;
   }
 
+  let persistTried = false;
+  function keepStorage() {
+    if (persistTried || !navigator.storage || !navigator.storage.persist) return;
+    persistTried = true;
+    navigator.storage.persisted().then((ok) => (ok ? true : navigator.storage.persist())).catch(() => {});
+  }
   function markActive() {
+    keepStorage();
     const t = today();
     if (S.streak.last !== t) {
       S.streak.count = S.streak.last === addDays(t, -1) ? S.streak.count + 1 : 1;
@@ -704,6 +732,7 @@
     panel.innerHTML = `<div class="stack fade-in">
       <div><div class="eyebrow">${esc(dateTxt)}</div><h1>${greeting()}</h1>
         <p class="muted" style="margin:6px 0 0">${learned.length ? `You know ${learned.length} of ${LIST.length} countries.` : `Let's start your tour of all ${LIST.length} countries, ${S.settings.goal} a day.`}</p></div>
+      ${safetyCard()}
       ${reviewCard}${lessonCard}
       ${mysteryCard()}
       <div class="stat-grid">
@@ -722,6 +751,32 @@
     setHint(learned.length ? "Coloured countries are ones you've learned · click any country" : "Drag to spin · scroll to zoom · click any country");
   }
 
+  // Progress lives in this browser. Nudge people with something to lose to install the app (Safari deletes
+  // site data after 7 days without a visit, but not for Home Screen apps) or to keep a backup file.
+  const LOCAL = { get: (k) => { try { return localStorage.getItem("globenaut." + k); } catch (e) { return null; } },
+    set: (k, v) => { try { localStorage.setItem("globenaut." + k, v); } catch (e) { /* ignore */ } } };
+  const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isSafari = () => /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
+  function safetyCard() {
+    if (standalone() || window.AtlasSync.enabled()) return "";
+    const worth = learnedCodes().length >= 3 || Object.values(S.mystery || {}).some((g) => g.done) || streakNow() >= 2;
+    const snooze = Number(LOCAL.get("safetySnooze") || 0);
+    if (!worth || Date.now() < snooze) return "";
+    const lastBackup = LOCAL.get("lastBackup");
+    let txt, act;
+    if (isIOS() || isSafari()) {
+      txt = `Your progress is stored in this browser, and Safari deletes website data after 7 days without a visit. Apps on your Home Screen are kept, so add Globenaut there: tap <b>Share</b> then <b>Add to Home Screen</b>.`;
+      act = "";
+    } else if (installPrompt) {
+      txt = "Your progress is stored in this browser. Install Globenaut so it's kept safe and opens like an app.";
+      act = `<button class="btn primary" data-act="install">Install Globenaut</button>`;
+    } else {
+      txt = `Your progress is stored in this browser, so clearing your browsing data would erase it. Keep a backup file${lastBackup ? ` (your last one is from ${esc(lastBackup)})` : ""}.`;
+      act = "";
+    }
+    return `<div class="card safety-card stack"><div class="eyebrow">Keep your progress safe</div><p style="margin:0">${txt}</p>
+      <div class="row">${act}<button class="btn" data-act="export">Download a backup</button><button class="btn ghost" data-act="safetySnooze">Not now</button></div></div>`;
+  }
   function mysteryCard() {
     const g = (S.mystery || {})[today()], started = g && !g.done && (g.guesses.length || g.hints > 1);
     const txt = g && g.done
@@ -854,6 +909,13 @@
         <h3>How it works</h3>
         <p style="margin:0">Each day you meet a few new countries, then answer a short check. After that, every country you know comes back for review on a growing schedule: 1, 2, 4, 7, 14, 30, 60 and then 120 days. Get it right and the gap grows. Miss it and it comes back tomorrow. Questions rotate between capitals, currencies, languages, flags, facts and finding the country on the globe, and lean toward whatever you find hardest.</p>
       </div>
+      <div class="card stack about">
+        <h3>About Globenaut</h3>
+        <p style="margin:0"><b>Your data.</b> Your progress is stored only in this browser. Nothing is sent anywhere unless you turn on GitHub sync, which saves it to a private gist in your own GitHub account. No ads, no tracking, no cookies.</p>
+        <p style="margin:0"><b>Which countries?</b> The 197 are the 193 UN member states, the two UN observer states (Vatican City and Palestine), Kosovo and Taiwan. Including a place, or how a border is drawn, isn't a statement about its status. Borders follow Natural Earth's de facto lines.</p>
+        <p style="margin:0"><b>Facts.</b> Facts and hints were written carefully, but mistakes happen. Spotted one? <a href="https://github.com/abhinayv10/globenaut/issues/new?title=Fact%20check%3A%20" target="_blank" rel="noopener">Report it</a>.</p>
+        <p class="muted" style="margin:0;font-size:12.5px">Map data: Natural Earth (public domain) via world-atlas. Flags: flag-icons (MIT). Libraries: d3 and topojson-client (ISC). Fonts: VT323 and IBM Plex Mono (SIL Open Font License). <a href="https://github.com/abhinayv10/globenaut" target="_blank" rel="noopener">Source code</a>.</p>
+      </div>
     </div>`;
     panel.querySelectorAll("[data-set]").forEach((el) => el.addEventListener("change", () => {
       const k = el.dataset.set;
@@ -868,8 +930,11 @@
       const f = e.target.files[0]; if (!f) return;
       f.text().then((t) => {
         const s = JSON.parse(t);
-        if (!s || s.v !== 1 || !s.learned) throw new Error("bad");
-        S = repair(s); S.epoch = Date.now(); save(); toast("Progress imported"); route("home");
+        if (!s || s.v !== 1 || !s.learned || typeof s.learned !== "object" || Array.isArray(s.learned)) throw new Error("bad");
+        const next = repair(s), n = Object.keys(next.learned).length;
+        if (!confirm(`Replace your progress here with this backup (${n} learned ${n === 1 ? "country" : "countries"})? A snapshot of your current progress is kept in Settings.`)) return;
+        window.AtlasSync.snapshot(S, true);
+        S = next; S.epoch = Date.now(); save(); toast("Progress imported"); route("home");
       }).catch(() => toast("That file doesn't look like a Globenaut backup"));
     });
     globeMastery(null); globeOverview(true); setHint("");
@@ -923,7 +988,7 @@
       <div class="row"><input class="search" id="gh-token" type="password" autocomplete="off" placeholder="Paste token (starts with ghp_)" style="flex:1;min-width:200px"><button class="btn primary" data-act="syncOn">Connect</button></div>`;
     return `<div class="card stack">
       <h3>Automatic backup</h3>
-      ${sync}
+      ${on ? sync : `<details class="advanced"><summary>Advanced: sync between devices with GitHub</summary><div class="stack" style="margin-top:14px">${sync}</div></details>`}
       <div class="divider"></div>
       <div><b>Daily snapshots</b> <span class="muted">· on this device</span></div>
       <p class="muted" style="margin:0;font-size:13px">A copy of your progress is saved automatically every day in this browser, and the last 14 days are kept. You can roll back to any of them.</p>
@@ -1557,6 +1622,7 @@
     speak: (el) => speak(el.dataset.code),
     blitz: (el) => startBlitz(el.dataset.r),
     blitzStop: () => endBlitz(),
+    safetySnooze: () => { LOCAL.set("safetySnooze", String(Date.now() + 21 * 864e5)); render(); },
     mystery: () => startMystery(false),
     myPractice: () => startMystery(true),
     myHint: mysteryHint,
@@ -1592,7 +1658,7 @@
     },
     export: () => {
       const blob = new Blob([JSON.stringify(S, null, 1)], { type: "application/json" });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `globenaut-backup-${today()}.json`; a.click();
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `globenaut-backup-${today()}.json`; a.click(); LOCAL.set("lastBackup", today()); toast("Backup downloaded");
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
     import: () => $("#importFile").click(),
@@ -1630,9 +1696,22 @@
     setState: (s) => { S = repair(s); persist(); if (MY && MY.mode === "daily" && S.mystery[MY.date]) MY = mysteryToday(); if (["home", "explore", "settings", "stats", "flags", "capitals", "mystery"].includes(VIEW)) render(); },
     onStatus: updateSyncStatus,
   });
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    let hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController) { hadController = true; return; }   // first install, not an update
+      const t = $("#toast");
+      t.innerHTML = `A new version of Globenaut is ready <button class="linkish" id="reload-btn">Reload</button>`;
+      t.hidden = false; clearTimeout(toastTimer);
+      $("#reload-btn").onclick = () => location.reload();
+    });
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+    }).catch(() => {});
+  }
 
   // test hook
   window.__atlas = { startMystery, mysteryCode, mysteryNo, mysteryRound, roundOrder, MY_ORDER, hintHTML, MY: () => MY, S: () => S, BY, NEI, AREA, CAP, globe, makeQuestion, checkTyped, route, startSession, startDrill, startBlitz, shapeSVG, chooseType, merge: window.AtlasSync.merge };
   route("home");
+  offerHandoff();
 })();

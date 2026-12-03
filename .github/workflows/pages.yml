@@ -1,0 +1,57 @@
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Data checks
+        run: node tests/check-data.js
+      - name: Browser checks
+        run: node tests/e2e.js
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+
+  deploy:
+    # Only a passing push to main goes live.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the site folder
+        run: |
+          mkdir _site
+          cp -r index.html styles.css manifest.webmanifest sw.js icon.ico .nojekyll js vendor flags fonts icons _site/
+          rm -f _site/vendor/countries-50m.json
+          sed -i "s/__VERSION__/${GITHUB_SHA::8}/" _site/sw.js
+          grep -q "${GITHUB_SHA::8}" _site/sw.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,13 @@
+{
+  "name": "globenaut",
+  "private": true,
+  "description": "Learn every country on an interactive globe, and play the daily Mystery Country game.",
+  "scripts": {
+    "test": "node tests/check-data.js && node tests/e2e.js",
+    "test:data": "node tests/check-data.js",
+    "serve": "node -e \"require('./tests/serve')(8123).then(s => console.log('Serving on ' + s.url))\""
+  },
+  "devDependencies": {
+    "puppeteer-core": "23.11.1"
+  }
+}
