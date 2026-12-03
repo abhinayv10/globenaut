@@ -1706,6 +1706,7 @@
       $("#reload-btn").onclick = () => location.reload();
     });
     navigator.serviceWorker.register("sw.js").then((reg) => {
+      reg.update().catch(() => {});
       document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
     }).catch(() => {});
   }
