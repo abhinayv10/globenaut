@@ -521,7 +521,12 @@ select { font: inherit; padding: 7px 10px; border: 0; background: var(--card-2);
 .hint-k { font-family: var(--display); font-size: 17px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); display: flex; align-items: center; gap: 9px; margin-bottom: 4px; }
 .hint-n { width: 22px; height: 22px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 17px; letter-spacing: 0; }
 .hint-t { font-size: 15px; }
+.hint-t { display: flow-root; }
 .hint-t b { color: var(--text); font-weight: 600; }
+.hint-t i { font-style: normal; color: var(--gold); }
+.redact { display: inline-block; font-family: var(--display); font-size: 13px; line-height: 1; letter-spacing: 0; color: var(--muted); background: var(--card-2); padding: 3px 6px 2px; box-shadow: var(--px-sm); vertical-align: 1px; cursor: help; }
+.redact::before { content: "hidden"; letter-spacing: .12em; text-transform: uppercase; }
+.redact { font-size: 0; } .redact::before { font-size: 13px; }
 .hint-flag { float: right; margin: 0 0 6px 14px; }
 .hint-flag img { width: 92px; height: 69px; object-fit: cover; box-shadow: var(--px-sm); }
 .hint-btn { width: 100%; text-align: left; display: flex; align-items: center; gap: 10px; }

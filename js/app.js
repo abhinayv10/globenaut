@@ -1195,9 +1195,12 @@
       const reg = c.region === "Americas" ? "the Americas" : c.region;
       const sub = (["Caribbean", "Balkans", "Caucasus", "Middle East"].includes(c.sub) ? "the " : "") + c.sub;
       const where = !c.sub || c.sub === c.region || c.sub.includes("&") || maskGive(code, c.sub) !== c.sub ? reg : `${sub}, ${reg}`;
-      const langs = c.langs.map((l) => maskGive(code, l));
-      const cur = maskGive(code, c.currency);
-      return `It's in <b>${esc(where)}</b>. People speak <b>${esc(langs.join(", "))}</b> and pay in <b>${esc(cur)}</b>.`;
+      // A hidden word becomes a visible "redacted" tag; a name that's all give-away is described instead.
+      const red = (x) => esc(x).replace(/▇+/g, '<span class="redact" title="Hidden, because it would give the answer away">▇▇▇</span>');
+      const say = (x, what) => (/\p{L}/u.test(x) ? `<b>${red(x)}</b>` : `<i>${what} named after the country</i>`);
+      const langs = [...new Set(c.langs.map((l) => say(maskGive(code, l), "a language")))];
+      const list = langs.length > 1 ? langs.slice(0, -1).join(", ") + " and " + langs[langs.length - 1] : langs[0];
+      return `It's in <b>${esc(where)}</b>. People speak ${list}, and pay in ${say(maskGive(code, c.currency), "a currency")}.`;
     }
     return `<span class="hint-flag"><img src="${flagSrc(code)}" alt="Flag"></span>Its flag is shown here, and its capital starts with <b>${esc(c.capital.charAt(0))}</b>.`;
   }
